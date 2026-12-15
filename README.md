@@ -8,7 +8,7 @@ AETHER is a static, open-source weather instrument for the web, built as a respo
   <img src="docs/media/hero.jpg" alt="AETHER — live weather globe with the probe panel" width="100%" />
 </p>
 
-**Live:** [avdh512.github.io/aether-weather](https://avdh512.github.io/aether-weather/) · Surge mirror: see the pinned link in the repo description
+**Live:** [avdh512.github.io/aether-weather](https://avdh512.github.io/aether-weather/) · [aether-globe.surge.sh](https://aether-globe.surge.sh/) · **Source:** [github.com/Avdh512/aether-weather](https://github.com/Avdh512/aether-weather)
 
 ---
 
@@ -147,8 +147,10 @@ kaggle kernels push -p training/kaggle
 ## Deploy
 
 * **GitHub Pages** — push to `main`; `.github/workflows/deploy.yml` builds and publishes `dist/` (relative asset URLs, so it works from a project sub-path).
-* **Surge** — `npm run build && npx surge ./dist <your-domain>.surge.sh`
+* **Surge** — `npm run build && npx surge ./dist <your-domain>.surge.sh` (this repo is mirrored at [aether-globe.surge.sh](https://aether-globe.surge.sh/))
 * **Live analysis snapshots** — `.github/workflows/update-ic.yml` runs `scripts/fetch_ic.py` at 00:22 and 12:22 UTC and commits `public/data/ic_latest.json`; Pages redeploys automatically.
+* **Previews at unusual zoom** — some embedded preview panes render pages at a tiny device-pixel-ratio (e.g. 31%). AETHER detects this and shows a notice pointing to a normal browser tab; external browsers and phones render full size.
+* **QA** — `node scripts/e2e.mjs <url>` runs 27 Playwright checks (hover preview, keyboard mode switch, on-device rollout, replay verification, pin/unpin, search, model card, console errors); `node scripts/shots.mjs <scenario>` captures screenshots.
 
 ---
 
