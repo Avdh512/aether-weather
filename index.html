@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2efe7" />
+    <meta name="color-scheme" content="light" />
+    <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin />
+    <link rel="preconnect" href="https://services.arcgisonline.com" />
+    <link rel="preconnect" href="https://gibs.earthdata.nasa.gov" />
+    <link rel="preconnect" href="https://api.open-meteo.com" />
+    <link rel="dns-prefetch" href="https://tilecache.rainviewer.com" />
+    <title>AETHER — AI weather intelligence globe</title>
+    <meta
+      name="description"
+      content="Hover the planet to read live weather anywhere on Earth, switch the atmosphere between satellite, radar, wind and AI forecasts, and run a GraphCast-inspired neural weather model right in your browser."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta property="og:title" content="AETHER — AI weather intelligence globe" />
+    <meta property="og:description" content="Hover the planet. Switch the atmosphere. A neural weather forecast that runs in your browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="./og.png" />
+  </head>
+
+  <body>
+    <!-- ───────────────────────── icon sprite ───────────────────────── -->
+    <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-mark" viewBox="0 0 32 32">
+          <circle cx="16" cy="16" r="13.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".55" />
+          <ellipse cx="16" cy="16" rx="6" ry="13.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5" />
+          <path d="M2.5 16h27" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5" />
+          <circle cx="16" cy="16" r="3.2" fill="currentColor" />
+          <path d="M16 1v5M16 26v5M1 16h5M26 16h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-earth" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18M12 3c2.8 2.5 4.2 5.6 4.2 9s-1.4 6.5-4.2 9c-2.8-2.5-4.2-5.6-4.2-9S9.2 5.5 12 3Z" />
+        </symbol>
+        <symbol id="i-aperture" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m14.3 3.3-3.1 5.4m8.4 2.6-6.2 0M18.7 17.6l-3.1-5.4M9.7 20.7l3.1-5.4M4.4 14.7h6.2M5.3 6.4l3.1 5.4" />
+        </symbol>
+        <symbol id="i-radar" viewBox="0 0 24 24">
+          <path d="M12 12 19 5.5" />
+          <path d="M12 3a9 9 0 1 0 9 9" />
+          <path d="M12 7.5a4.5 4.5 0 1 0 4.5 4.5" opacity=".65" />
+          <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-wind" viewBox="0 0 24 24">
+          <path d="M3 8h10.2a2.6 2.6 0 1 0-2.6-2.6" />
+          <path d="M3 12.5h16a2.6 2.6 0 1 1-2.6 2.6" />
+          <path d="M3 17h8.5a2.2 2.2 0 1 1-2.2 2.2" />
+        </symbol>
+        <symbol id="i-temp" viewBox="0 0 24 24">
+          <path d="M10 13.6V5.5a2.5 2.5 0 0 1 5 0v8.1a4.5 4.5 0 1 1-5 0Z" />
+          <path d="M12.5 16.6V9" />
+          <circle cx="12.5" cy="17.6" r="1.3" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-rain-ai" viewBox="0 0 24 24">
+          <path d="M7 15.5a4 4 0 0 1-.6-7.95 5.5 5.5 0 0 1 10.7 1.3A3.4 3.4 0 0 1 17 15.5" />
+          <path d="m8.5 18.5-.8 2M12.5 18.5l-.8 2M16.5 18.5l-.8 2" />
+          <path d="M19.5 3.2v3.2M18 4.8h3" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m16 16 4.5 4.5" />
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+        <symbol id="i-pin" viewBox="0 0 24 24">
+          <path d="M12 21s7-6.1 7-11.5a7 7 0 1 0-14 0C5 14.9 12 21 12 21Z" />
+          <circle cx="12" cy="9.5" r="2.4" />
+        </symbol>
+        <symbol id="i-crosshair" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="6.5" />
+          <path d="M12 2v4.5M12 17.5V22M2 12h4.5M17.5 12H22" />
+          <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-info" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5.5" />
+          <circle cx="12" cy="7.7" r="1.1" fill="currentColor" stroke="none" />
+        </symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
+          <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" />
+        </symbol>
+        <symbol id="i-locate" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3" />
+          <circle cx="12" cy="12" r="7.5" />
+          <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" />
+        </symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24">
+          <path d="m12 3.5 9 4.8-9 4.8-9-4.8 9-4.8Z" />
+          <path d="m3.5 12.6 8.5 4.6 8.5-4.6M3.5 16.6 12 21.2l8.5-4.6" />
+        </symbol>
+        <symbol id="i-github" viewBox="0 0 24 24">
+          <path d="M9 19.5c-4.3 1.3-4.3-2.2-6-2.7m12 5v-3.3c0-.9.1-1.3-.5-1.8 2.6-.3 5.4-1.3 5.4-5.9a4.6 4.6 0 0 0-1.2-3.2 4.3 4.3 0 0 0-.1-3.1s-1-.3-3.4 1.2a11.6 11.6 0 0 0-6.2 0C6.6 4.2 5.6 4.5 5.6 4.5a4.3 4.3 0 0 0-.1 3.1A4.6 4.6 0 0 0 4.3 10.8c0 4.6 2.8 5.6 5.4 5.9-.4.4-.6.9-.6 1.5v4.3" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div id="app" class="app" data-ready="false" data-mode="earth">
+      <!-- globe -->
+      <div id="map" class="map" role="application" aria-label="Interactive 3D weather globe. Move the pointer to probe weather, click to lock a location."></div>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <!-- custom cursor reticle -->
+      <div id="reticle" class="reticle" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="64" height="64" fill="none">
+          <circle class="reticle__ring" cx="32" cy="32" r="21" stroke="currentColor" stroke-width="1" />
+          <circle class="reticle__inner" cx="32" cy="32" r="10" stroke="currentColor" stroke-width="0.8" opacity=".55" />
+          <path d="M32 2v12M32 50v12M2 32h12M50 32h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+          <circle cx="32" cy="32" r="1.6" fill="currentColor" />
+        </svg>
+      </div>
+
+      <!-- ───────────────────────── top bar ───────────────────────── -->
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="AETHER home">
+          <svg class="brand__mark" aria-hidden="true"><use href="#i-mark" /></svg>
+          <span class="brand__name">AETHER</span>
+          <span class="brand__tag">weather intelligence</span>
+        </a>
+
+        <div class="topbar__status" aria-live="off">
+          <span class="status-chip"><span class="pulse" aria-hidden="true"></span><span id="status-text">Live feeds</span></span>
+          <button class="status-chip status-chip--ai" id="ai-chip" type="button" data-state="loading" title="AETHER-GNN model status — opens the method sheet">
+            <span class="ai-dot" aria-hidden="true"></span><span id="ai-chip-text">AETHER-GNN · loading</span>
+          </button>
+          <span class="clock" id="clock" title="UTC time">--:--:-- UTC</span>
+        </div>
+
+        <div class="topbar__actions">
+          <div class="search" id="search">
+            <svg class="search__icon" aria-hidden="true"><use href="#i-search" /></svg>
+            <input
+              id="search-input"
+              class="search__input"
+              type="text"
+              placeholder="Fly to a city…"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Search for a city"
+              role="combobox"
+              aria-expanded="false"
+              aria-controls="search-results"
+            />
+            <kbd class="search__kbd" aria-hidden="true">/</kbd>
+            <ul id="search-results" class="search__results" role="listbox" hidden></ul>
+          </div>
+          <button id="btn-method" class="btn btn--ghost" type="button" aria-haspopup="dialog">
+            <svg aria-hidden="true"><use href="#i-info" /></svg>
+            <span>Method</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ───────────────────────── probe panel ───────────────────────── -->
+      <aside class="probe" id="probe" aria-label="Weather probe">
+        <header class="probe__head">
+          <div class="probe__mode"><span class="dot" id="probe-dot" aria-hidden="true"></span><span id="probe-mode">LIVE · NOW</span></div>
+          <button id="probe-pin" class="chipbtn" type="button" aria-pressed="false" title="Lock the probe to a location">
+            <svg aria-hidden="true"><use href="#i-pin" /></svg><span id="probe-pin-label">Pin</span>
+          </button>
+        </header>
+
+        <div class="probe__place">
+          <h1 class="probe__city" id="probe-city">Move across the planet</h1>
+          <p class="probe__sub"><span id="probe-lat">—</span><span class="sep" aria-hidden="true">·</span><span id="probe-lon">—</span><span class="sep" aria-hidden="true">·</span><span id="probe-local">local time —</span></p>
+        </div>
+
+        <div class="probe__readout" id="probe-readout">
+          <div class="probe__glyph" id="probe-icon" aria-hidden="true"></div>
+          <div class="probe__valuewrap">
+            <div class="probe__value"><span id="probe-value">—</span><span class="probe__unit" id="probe-unit"></span></div>
+            <div class="probe__cond" id="probe-cond">Hover anywhere to read the sky</div>
+            <div class="probe__note" id="probe-note"></div>
+          </div>
+        </div>
+
+        <dl class="metrics" id="probe-metrics">
+          <div class="metric">
+            <dt>Wind</dt>
+            <dd id="m-wind">—</dd>
+            <div class="metric__sub" id="m-wind-sub">—</div>
+            <div class="metric__viz"><svg id="m-wind-viz" viewBox="0 0 24 24" aria-hidden="true"><path class="wind-arrow" d="M12 3 17 19l-5-3.2L7 19 12 3Z" /></svg></div>
+          </div>
+          <div class="metric">
+            <dt>Humidity</dt>
+            <dd id="m-humidity">—</dd>
+            <div class="metric__sub" id="m-humidity-sub">—</div>
+          </div>
+          <div class="metric">
+            <dt>Pressure</dt>
+            <dd id="m-pressure">—</dd>
+            <div class="metric__sub" id="m-pressure-sub">—</div>
+          </div>
+          <div class="metric">
+            <dt>Cloud cover</dt>
+            <dd id="m-cloud">—</dd>
+            <div class="metric__sub" id="m-cloud-sub">—</div>
+          </div>
+          <div class="metric">
+            <dt>Precipitation</dt>
+            <dd id="m-precip">—</dd>
+            <div class="metric__sub" id="m-precip-sub">—</div>
+          </div>
+          <div class="metric">
+            <dt>Feels like</dt>
+            <dd id="m-feels">—</dd>
+            <div class="metric__sub" id="m-feels-sub">—</div>
+          </div>
+        </dl>
+
+        <section class="chartcard" aria-label="Forecast chart">
+          <header class="chartcard__head">
+            <h2 id="chart-title">Next 24 hours</h2>
+            <div class="seg" id="chart-seg" role="tablist" aria-label="Chart variable" hidden>
+              <button type="button" role="tab" data-metric="temp" aria-selected="true">Temp</button>
+              <button type="button" role="tab" data-metric="rain" aria-selected="false">Rain</button>
+            </div>
+          </header>
+          <div class="chartcard__legend" id="chart-legend"></div>
+          <div class="chart" id="chart">
+            <div class="chart__empty" id="chart-empty">Hover the globe to load the next 24 hours</div>
+            <svg id="chart-svg" class="chart__svg" role="img" aria-label="Temperature and precipitation chart" hidden></svg>
+            <div class="chart__tip" id="chart-tip" hidden></div>
+          </div>
+        </section>
+
+        <footer class="probe__foot">
+          <span class="probe__source" id="probe-source">Data: Open-Meteo · ERA5</span>
+          <span class="probe__stamp" id="probe-stamp"></span>
+        </footer>
+      </aside>
+
+      <!-- ───────────────────────── timeline rail ───────────────────────── -->
+      <div class="rail" id="rail" hidden>
+        <div class="rail__head">
+          <span class="rail__label" id="rail-label">Lead time</span>
+          <span class="rail__value" id="rail-value">+24h</span>
+        </div>
+        <div class="rail__track" id="rail-track" role="slider" tabindex="0" aria-label="Forecast lead time" aria-valuemin="0" aria-valuemax="72" aria-valuenow="24"></div>
+        <div class="rail__foot" id="rail-foot"></div>
+      </div>
+
+      <!-- ───────────────────────── mode dock ───────────────────────── -->
+      <div class="dockwrap">
+        <nav class="dock" id="dock" aria-label="Atmosphere layers">
+          <div class="dock__group" role="group" aria-label="Observed">
+            <span class="dock__cap">Observed</span>
+            <button class="mode" type="button" data-mode="earth" aria-pressed="true">
+              <svg aria-hidden="true"><use href="#i-earth" /></svg><span class="mode__label">Earth</span><kbd>1</kbd>
+            </button>
+            <button class="mode" type="button" data-mode="truecolor" aria-pressed="false">
+              <svg aria-hidden="true"><use href="#i-aperture" /></svg><span class="mode__label">True Color</span><kbd>2</kbd>
+            </button>
+            <button class="mode" type="button" data-mode="radar" aria-pressed="false">
+              <svg aria-hidden="true"><use href="#i-radar" /></svg><span class="mode__label">Radar</span><kbd>3</kbd>
+            </button>
+            <button class="mode" type="button" data-mode="wind" aria-pressed="false">
+              <svg aria-hidden="true"><use href="#i-wind" /></svg><span class="mode__label">Wind</span><kbd>4</kbd>
+            </button>
+          </div>
+          <div class="dock__seam" aria-hidden="true"></div>
+          <div class="dock__group dock__group--ai" role="group" aria-label="AI forecast">
+            <span class="dock__cap dock__cap--ai">AI forecast</span>
+            <button class="mode mode--ai" type="button" data-mode="ai-temp" aria-pressed="false">
+              <svg aria-hidden="true"><use href="#i-temp" /></svg><span class="mode__label">AI Temp</span><kbd>5</kbd>
+            </button>
+            <button class="mode mode--ai" type="button" data-mode="ai-rain" aria-pressed="false">
+              <svg aria-hidden="true"><use href="#i-rain-ai" /></svg><span class="mode__label">AI Rain</span><kbd>6</kbd>
+            </button>
+          </div>
+        </nav>
+        <p class="dock__hint" id="dock-hint">Hover to preview · click to switch</p>
+      </div>
+
+      <!-- coordinates + attribution -->
+      <div class="coords" id="coords" aria-hidden="true">
+        <span id="coords-lat">--.--° N</span><span class="sep">/</span><span id="coords-lon">---.--° E</span>
+      </div>
+      <div class="attrib" id="attrib">
+        <span id="attrib-text">Esri · NASA GIBS · RainViewer · Open-Meteo · ERA5 / WeatherBench 2</span>
+      </div>
+
+      <!-- first-run hint -->
+      <div class="hint" id="hint" role="status">
+        <div class="hint__ring" aria-hidden="true"></div>
+        <div class="hint__text">
+          <strong>Hover the planet</strong>
+          <span>Read live weather at your cursor. Hover a layer below to preview it, click to lock. <b>AI Temp</b> and <b>AI Rain</b> run our AETHER-GNN neural forecast right here in your browser.</span>
+        </div>
+      </div>
+
+      <!-- toast -->
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      <!-- ───────────────────────── method sheet ───────────────────────── -->
+      <div class="sheet" id="sheet" hidden>
+        <div class="sheet__scrim" data-close-sheet></div>
+        <article class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+          <header class="sheet__head">
+            <div>
+              <p class="eyebrow">Method &amp; model card</p>
+              <h2 id="sheet-title">How AETHER sees the sky</h2>
+            </div>
+            <button class="iconbtn" type="button" data-close-sheet aria-label="Close method sheet"><svg aria-hidden="true"><use href="#i-x" /></svg></button>
+          </header>
+          <div class="sheet__body" id="sheet-body">
+            <section class="sheet__lead">
+              <p class="sheet__serif">Every number here is real. Live conditions and point forecasts come from public weather models; the two AI layers are a compact GraphCast-inspired graph neural network, trained on three decades of ERA5 reanalysis and executed on your device.</p>
+            </section>
+
+            <section class="sheet__grid">
+              <div class="sheet__card">
+                <h3>The model</h3>
+                <p><strong>AETHER-GNN</strong> is a GraphCast-inspired encoder–processor–decoder network on a 32 × 64 latitude–longitude mesh. It reads six surface fields and predicts the next six hours; rolling the step forward produces a 72-hour global forecast.</p>
+                <ul class="sheet__list">
+                  <li><span>Inputs</span>2 m temperature, MSL pressure, 10 m u/v wind, total column water vapour, 6 h precipitation</li>
+                  <li><span>Conditioning</span>land–sea mask, orography, coordinates, season and time-of-day encodings</li>
+                  <li><span>Training</span>ERA5 reanalysis via WeatherBench 2 (1989–2017 train, 2018–2019 validation, 2020–2022 held-out test)</li>
+                  <li><span>Loss</span>cos(latitude)-weighted, variance-scaled RMSE over all six targets</li>
+                  <li><span>Runtime</span>ONNX Runtime WebAssembly in a Web Worker — no server, no API key for inference</li>
+                </ul>
+                <p class="sheet__fine">AETHER-GNN is an independent, lightweight reimplementation inspired by DeepMind’s GraphCast. It is not DeepMind’s model and is not affiliated with or endorsed by Google DeepMind.</p>
+              </div>
+
+              <div class="sheet__card">
+                <h3>Held-out 2020–2022 skill <span class="sheet__badge">ERA5 truth</span></h3>
+                <div class="tablewrap" id="sheet-metrics"><p class="sheet__fine">Loading model card…</p></div>
+                <p class="sheet__fine">RMSE at 2 m temperature (°C, lower is better) and 6 h precipitation (mm). Persistence = “tomorrow looks like now”. Verified against ERA5 at 6-hourly steps.</p>
+                <div class="tablewrap" id="sheet-inference"></div>
+              </div>
+
+              <div class="sheet__card">
+                <h3>Live layers &amp; sources</h3>
+                <ul class="sheet__list sheet__list--plain">
+                  <li><span>Earth</span>Esri World Imagery — cloud-free satellite mosaic</li>
+                  <li><span>True Color</span>NASA GIBS / VIIRS SNPP daily true-color imagery (latest available swath)</li>
+                  <li><span>Radar</span>RainViewer live precipitation radar, 10-minute frames over the last two hours; NASA GIBS / GPM IMERG as satellite fallback</li>
+                  <li><span>Wind</span>10 m wind streamlines sampled from the GFS analysis via Open-Meteo (streamlines are interpolated, not observations)</li>
+                  <li><span>Probe</span>Open-Meteo forecast API (best match of ECMWF IFS, GFS, ICON), local time by timezone lookup, place names by BigDataCloud</li>
+                  <li><span>Initial state</span>A scheduled GitHub Action snapshots the global 6-hourly analysis into a static JSON file — the AI forecast runs entirely in your browser from that snapshot, or from a bundled ERA5 replay case</li>
+                </ul>
+                <p class="sheet__fine">Free public APIs have rate limits; probes and wind samples are cached and rounded to keep requests modest. Not for aviation, marine, or life-safety decisions.</p>
+              </div>
+
+              <div class="sheet__card">
+                <h3>Keyboard &amp; gestures</h3>
+                <ul class="sheet__keys">
+                  <li><kbd>1</kbd>–<kbd>6</kbd><span>Switch atmosphere layer</span></li>
+                  <li><kbd>←</kbd> <kbd>→</kbd><span>Step through lead times / radar frames</span></li>
+                  <li><kbd>Click</kbd><span>Lock the probe on a location</span></li>
+                  <li><kbd>Esc</kbd><span>Unpin · close panels</span></li>
+                  <li><kbd>/</kbd><span>Search for a city</span></li>
+                  <li><kbd>Drag</kbd> <kbd>Scroll</kbd><span>Spin and zoom the globe</span></li>
+                </ul>
+                <div class="sheet__cta">
+                  <a id="sheet-repo" class="btn btn--solid" href="https://github.com/Avdh512/aether-weather" target="_blank" rel="noopener">
+                    <svg aria-hidden="true"><use href="#i-github" /></svg><span>Source &amp; notebooks on GitHub</span><svg aria-hidden="true"><use href="#i-arrow" /></svg>
+                  </a>
+                </div>
+              </div>
+            </section>
+          </div>
+        </article>
+      </div>
+
+      <!-- boot splash -->
+      <div class="boot" id="boot">
+        <div class="boot__inner">
+          <svg class="boot__mark" aria-hidden="true"><use href="#i-mark" /></svg>
+          <div class="boot__name">AETHER</div>
+          <div class="boot__sub" id="boot-sub">Opening the window on the atmosphere</div>
+          <div class="boot__bar"><span id="boot-bar"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

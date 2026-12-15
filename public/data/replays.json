@@ -1,0 +1,26 @@
+[
+ {
+  "id": "heatwave-uk",
+  "name": "European heatwave",
+  "short": "Heatwave",
+  "time": "2022-07-19T00:00:00Z",
+  "blurb": "The July 2022 heatwave that pushed the UK above 40 \u00b0C for the first time on record.",
+  "file": "data/replay_heatwave-uk.json"
+ },
+ {
+  "id": "hurricane-ian",
+  "name": "Hurricane Ian",
+  "short": "Ian",
+  "time": "2022-09-28T12:00:00Z",
+  "blurb": "Category 4 Hurricane Ian about to make landfall on Cayo Costa, Florida.",
+  "file": "data/replay_hurricane-ian.json"
+ },
+ {
+  "id": "blizzard-2022",
+  "name": "North American blizzard",
+  "short": "Blizzard",
+  "time": "2022-12-23T00:00:00Z",
+  "blurb": "The pre-Christmas 2022 bomb cyclone and lake-effect snow outbreak.",
+  "file": "data/replay_blizzard-2022.json"
+ }
+]

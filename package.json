@@ -1,0 +1,27 @@
+{
+  "name": "aether-weather",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AETHER — an AI weather intelligence globe. Hover the planet, switch the atmosphere, run a GraphCast-inspired neural forecast in your browser.",
+  "scripts": {
+    "postinstall": "node scripts/copy-ort.mjs",
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "qa": "node scripts/shots.mjs",
+    "ic": "python scripts/fetch_ic.py"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "maplibre-gl": "5.24.2",
+    "onnxruntime-web": "^1.31.1"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "vite": "^8.4.4"
+  }
+}

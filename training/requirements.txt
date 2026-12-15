@@ -1,0 +1,10 @@
+# Training / export environment (Python 3.11 recommended; works on Kaggle & Colab)
+# Install PyTorch first (CUDA build if you have a GPU):
+#   pip install torch --index-url https://download.pytorch.org/whl/cu126
+numpy>=2.0
+zarr<3
+gcsfs
+numcodecs
+onnx
+onnxruntime
+matplotlib
