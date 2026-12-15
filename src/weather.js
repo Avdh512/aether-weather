@@ -313,46 +313,71 @@ export async function resolveGibsDate({ layer, tileMatrixSet, ext, maxBack = 45,
 
 /* ───────────── live wind field (GFS via Open-Meteo) ───────────── */
 
-export const WIND_LATS = [-65, -45, -25, 0, 25, 45, 65];
-export const WIND_LONS = Array.from({ length: 24 }, (_, i) => i * 15);
+/* 13 × 30 = 390-point global grid (12° spacing) — enough for a smooth filled
+   wind-speed map plus Windy-style particles. Fetched in three paced batches so
+   the free Open-Meteo quota (600 location-calls / minute) is respected. */
+export const WIND_LATS = [-72, -60, -48, -36, -24, -12, 0, 12, 24, 36, 48, 60, 72];
+export const WIND_LONS = Array.from({ length: 30 }, (_, i) => i * 12);
+const WIND_CACHE_KEY = 'aether-wind-v2';
+const WIND_TTL = 25 * 60 * 1000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let windPromise = null;
-export function fetchWindGrid({ signal } = {}) {
+export function fetchWindGrid({ signal, force = false } = {}) {
   if (windPromise) return windPromise;
   windPromise = (async () => {
-    const lats = [];
-    const lons = [];
-    // the API wants longitudes in [-180, 180]; the grid itself stays 0..345
-    for (const la of WIND_LATS) for (const lo of WIND_LONS) { lats.push(la); lons.push(lo > 180 ? lo - 360 : lo); }
-    const q = new URLSearchParams({
-      latitude: lats.join(','),
-      longitude: lons.join(','),
-      current: 'wind_speed_10m,wind_direction_10m',
-      wind_speed_unit: 'ms',
-      models: 'gfs_seamless',
-      timezone: 'GMT',
-    });
-    const j = await getJSON(`${FORECAST}?${q}`, { signal, timeout: 25000 });
-    const arr = Array.isArray(j) ? j : [j];
+    if (!force) {
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(WIND_CACHE_KEY) || 'null');
+        if (cached && Date.now() - cached.at < WIND_TTL && cached.lats?.length === WIND_LATS.length) return cached.data;
+      } catch (e) {
+        /* ignore cache errors */
+      }
+    }
     const rows = WIND_LATS.length;
     const cols = WIND_LONS.length;
     const u = Array.from({ length: rows }, () => new Float32Array(cols));
     const v = Array.from({ length: rows }, () => new Float32Array(cols));
     let speedMax = 0;
-    arr.forEach((p, i) => {
-      const r = Math.floor(i / cols);
-      const c = i % cols;
-      const sp = p.current?.wind_speed_10m ?? 0;
-      const dir = ((p.current?.wind_direction_10m ?? 0) * Math.PI) / 180; // from
-      const uu = -sp * Math.sin(dir);
-      const vv = -sp * Math.cos(dir);
-      if (r < rows) {
-        u[r][c] = uu;
-        v[r][c] = vv;
-        speedMax = Math.max(speedMax, sp);
-      }
-    });
-    return { lats: WIND_LATS, lons: WIND_LONS, u, v, speedMax, time: arr[0]?.current?.time || null };
+    let stamp = null;
+    const points = [];
+    for (const la of WIND_LATS) for (const lo of WIND_LONS) points.push([la, lo > 180 ? lo - 360 : lo]);
+    const BATCH = 130; // 3 requests for 390 points
+    for (let b = 0; b < points.length; b += BATCH) {
+      const chunk = points.slice(b, b + BATCH);
+      const q = new URLSearchParams({
+        latitude: chunk.map((p) => p[0]).join(','),
+        longitude: chunk.map((p) => p[1]).join(','),
+        current: 'wind_speed_10m,wind_direction_10m',
+        wind_speed_unit: 'ms',
+        models: 'gfs_seamless',
+        timezone: 'GMT',
+      });
+      const j = await getJSON(`${FORECAST}?${q}`, { signal, timeout: 25000 });
+      const arr = Array.isArray(j) ? j : [j];
+      arr.forEach((p, k) => {
+        const gi = b + k;
+        const r = Math.floor(gi / cols);
+        const c = gi % cols;
+        const sp = p.current?.wind_speed_10m ?? 0;
+        const dir = ((p.current?.wind_direction_10m ?? 0) * Math.PI) / 180; // meteorological: from
+        if (r < rows) {
+          u[r][c] = -sp * Math.sin(dir);
+          v[r][c] = -sp * Math.cos(dir);
+          speedMax = Math.max(speedMax, sp);
+        }
+        if (!stamp && p.current?.time) stamp = p.current.time;
+      });
+      if (b + BATCH < points.length) await sleep(900);
+    }
+    const data = { lats: WIND_LATS, lons: WIND_LONS, u, v, speedMax, time: stamp, count: rows * cols };
+    try {
+      sessionStorage.setItem(WIND_CACHE_KEY, JSON.stringify({ at: Date.now(), lats: WIND_LATS, data }));
+    } catch (e) {
+      /* storage full / disabled */
+    }
+    return data;
   })();
   windPromise.catch(() => { windPromise = null; });
   return windPromise;

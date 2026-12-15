@@ -83,6 +83,28 @@ const scenarios = {
     await page.waitForTimeout(900);
     await shot(page, 'ai-rain.png');
   },
+  async aiwind(page) {
+    await waitReady(page, 3500);
+    await page.keyboard.press('7');
+    await page.waitForTimeout(600);
+    await hoverGlobe(page, 0.36, 0.44);
+    await page.waitForTimeout(600);
+    await page.waitForFunction(() => /12 steps/.test(document.querySelector('#probe-stamp')?.textContent || ''), null, { timeout: 90000 }).catch(() => {});
+    await page.waitForTimeout(3200);
+    await shot(page, 'ai-wind.png');
+    const info = await page.evaluate(() => ({ mode: document.querySelector('#app').dataset.mode, val: document.querySelector('#probe-value').textContent, unit: document.querySelector('#probe-unit').textContent, cond: document.querySelector('#probe-cond').textContent, note: document.querySelector('#probe-note').textContent, brief: document.querySelector('#brief-text').textContent }));
+    console.log('AIWIND', JSON.stringify(info));
+  },
+  async brief(page) {
+    await waitReady(page, 3500);
+    await page.keyboard.press('5');
+    await page.waitForTimeout(500);
+    await hoverGlobe(page, 0.36, 0.44);
+    await page.waitForTimeout(500);
+    await page.waitForFunction(() => /12 steps/.test(document.querySelector('#probe-stamp')?.textContent || ''), null, { timeout: 90000 }).catch(() => {});
+    await page.waitForTimeout(1800);
+    await shot(page, 'ai-brief.png');
+  },
   async method(page) {
     await waitReady(page, 3500);
     await page.click('#btn-method');
@@ -110,6 +132,13 @@ const scenarios = {
     await page.locator('.mode[data-mode="radar"]').tap();
     await page.waitForTimeout(2200);
     await shot(page, 'mobile-radar.png');
+    await page.locator('.mode[data-mode="ai-temp"]').tap();
+    await page.waitForTimeout(1200);
+    await page.waitForFunction(() => /12 steps/.test(document.querySelector('#probe-stamp')?.textContent || ''), null, { timeout: 90000 }).catch(() => {});
+    await page.waitForTimeout(1400);
+    await shot(page, 'mobile-ai.png');
+    const info = await page.evaluate(() => { const d = document.querySelector('#dock').getBoundingClientRect(); const bs = [...document.querySelectorAll('.dock .mode')].map((b) => b.getBoundingClientRect()); return { dock: [Math.round(d.left), Math.round(d.right), Math.round(d.height)], overflowX: bs.some((b) => b.right > d.right + 1 || b.left < d.left - 1), top: Math.round(d.top) }; });
+    console.log('MOBILE', JSON.stringify(info));
   },
 };
 

@@ -58,11 +58,12 @@ Tortuga is the closest world in the gallery to what AETHER is: a technical instr
 | --- | --- | --- | --- |
 | Read weather at a point | Move across the globe; probe updates after 150 ms settle (stale-while-revalidate) | — | Tap → pin + probe |
 | Pin / lock a place | Click the globe, the Pin chip or a search result | `/` search, Enter to pin | Tap globe / result |
-| Switch atmosphere | **Hover** a dock mode = live preview; click = lock | Focus = preview; Enter/Space or `1–6` = lock | Tap once = preview, tap again = lock |
-| Scrub time | **Hover** rail ticks = preview lead / radar frame; click = lock | `←` `→`, Home/End on the rail; Space toggles radar play | Drag/ tap ticks |
+| Switch atmosphere | **Hover** a dock mode = live preview; click = lock | Focus = preview; Enter/Space or `1–7` = lock | Tap once = preview, tap again = lock |
+| Scrub time | **Hover** rail ticks = preview lead / radar frame; click = lock | `←` `→`, Home/End on the rail; Space toggles radar play | Drag / tap ticks |
 | Compare models | Hover the chart; Temp/Rain segmented toggle | Chart is focusable, arrows scrub hours | Tap chart |
 | Initial state | "Init: Live ⇄" cycles live snapshot ↔ replay cases | Tab + Enter | Tap |
-| Method & model card | Method button / `M` | Esc closes | Button |
+| Wind map | `Wind` = observed GFS field + particles; `AI Wind` = AETHER-GNN predicted wind + particles; both follow every lead tick | `4` / `7` | Tap the amber AI Wind button |
+| Method & model card | Method button, the `AETHER-GNN · …` status chip, or `M` | Esc closes | Info button |
 
 The reticle (white ring + amber inner ring + amber dot) replaces the cursor on the canvas; coordinates readout lives bottom-left; the probe panel never shows an empty flash while data loads.
 
@@ -85,6 +86,8 @@ The reticle (white ring + amber inner ring + amber dot) replaces the cursor on t
 - **Parallel GIBS date probing** — 8 concurrent probes per batch instead of 43 sequential 404s.
 - **Stale-while-revalidate probing** — cached by rounded 0.5° cell for 6 minutes; compare table cached 20 minutes; reverse geocode keyed at 0.01°.
 - **Rendering budget** — `pixelRatio` clamped to [1, 2]; radar tiles load only when the radar layer is visible; AI overlays are rendered lazily per lead and cached as object URLs; hidden layers cost nothing.
+- **Wind map** — 390-point GFS grid fetched in three paced requests and cached 25 min in `sessionStorage`; heat field rendered once per field into a single image layer; particles run on one DOM canvas (450–2600 points, adaptive) with `destination-out` trail fading, one `map.project` per particle per frame, and a static-streak fallback under `prefers-reduced-motion`. The old sparse streamlines and pulse layer were removed entirely.
+- **AI layers** — AI Wind reuses the already-computed rollout (`u10`/`v10`), so adding it costs zero extra inference; the briefing is pure string templating over the existing fields.
 
 ---
 

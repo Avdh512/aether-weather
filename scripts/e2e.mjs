@@ -21,17 +21,19 @@ await withPage({ url, width: 1440, height: 900 }, async (page, c) => {
 
   // 2 · dock hover preview
   await page.hover('.mode[data-mode="radar"]');
-  await page.waitForTimeout(600);
+  await page.waitForFunction(() => !document.querySelector('#rail')?.hidden, null, { timeout: 6000 }).catch(() => {});
   check('hover previews radar', (await page.locator('#app').getAttribute('data-mode')) === 'radar');
   check('radar rail appears on preview', await page.locator('#rail').isVisible());
   await page.mouse.move(720, 300);
   await page.waitForTimeout(500);
   check('preview reverts on leave', (await page.locator('#app').getAttribute('data-mode')) === 'earth');
 
-  // 3 · wind
+  // 3 · wind map (observed)
   await page.click('.mode[data-mode="wind"]');
-  await page.waitForFunction(() => /streamlines/.test(document.querySelector('#probe-stamp')?.textContent || ''), null, { timeout: 40000 }).catch(() => {});
-  check('wind streamlines load', /streamlines/.test(await txt('#probe-stamp')), await txt('#probe-stamp'));
+  await page.waitForFunction(() => /-point field/.test(document.querySelector('#probe-stamp')?.textContent || ''), null, { timeout: 45000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  check('wind field loads (390-point)', /390-point field/.test(await txt('#probe-stamp')), await txt('#probe-stamp'));
+  check('wind particles are being painted', await page.evaluate(() => { const c = document.querySelector('#wind-canvas'); const ctx = c.getContext('2d'); const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 40) if (d[i] > 8) n++; return n > 50; }));
 
   // 4 · keyboard to AI Temp
   await page.keyboard.press('5');
@@ -43,6 +45,17 @@ await withPage({ url, width: 1440, height: 900 }, async (page, c) => {
   check('AI readout is AETHER-GNN', /AETHER-GNN/.test(await txt('#probe-cond')), `${await txt('#probe-value')}${await txt('#probe-unit')} · ${await txt('#probe-cond')}`);
   check('AI chart legend has ECMWF + GFS', /ECMWF/.test(await txt('#chart-legend')) && /GFS/.test(await txt('#chart-legend')) && /AETHER-GNN/.test(await txt('#chart-legend')));
   check('13 lead ticks', (await page.locator('.rail__tick').count()) === 13);
+  check('AI briefing is generated', (await page.locator('#brief').isVisible()) && (await txt('#brief-text')).length > 60, (await txt('#brief-text')).slice(0, 80));
+
+  // 4b · AI Wind (key 7) reuses the rollout and drives particles
+  await page.keyboard.press('7');
+  await page.waitForTimeout(1400);
+  check('AI Wind layer activates', (await page.locator('#app').getAttribute('data-mode')) === 'ai-wind' && /10 m wind/.test(await txt('#probe-cond')), `${await txt('#probe-value')} ${await txt('#probe-unit')} · ${await txt('#probe-cond')}`);
+  await page.waitForTimeout(1200);
+  check('AI Wind particles are painted', await page.evaluate(() => { const c = document.querySelector('#wind-canvas'); const ctx = c.getContext('2d'); const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 40) if (d[i] > 8) n++; return n > 50; }));
+  await page.screenshot({ path: outPath('e2e-aiwind.png') });
+  await page.keyboard.press('5');
+  await page.waitForTimeout(1000);
 
   // 5 · hover a lead tick → preview, click → lock
   await page.hover('.rail__tick[data-lead="48"]');

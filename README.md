@@ -17,11 +17,11 @@ AETHER is a static, open-source weather instrument for the web, built as a respo
 | | |
 | --- | --- |
 | **Hover-probe** | Move the cursor anywhere on the globe. After a 150 ms settle the right-hand instrument reads live conditions for that coordinate — place name, local time, temperature, weather glyph, wind with a compass arrow, humidity, pressure, cloud cover, precipitation, feels-like, and a 24-hour temperature + rain chart you can scrub. Click to pin; `Esc` releases. |
-| **Switch the atmosphere (hover = preview, click = lock)** | `Earth` (Esri satellite mosaic) · `True Color` (NASA GIBS / VIIRS daily swath) · `Radar` (RainViewer 10-minute frames, last 2 h, with a timeline rail) · `Wind` (161 animated 10 m streamlines from GFS) · **`AI Temp` / `AI Rain`** (AETHER-GNN forecasts, +0 to +72 h). |
-| **Neural forecast, on-device** | The two amber **AI forecast** layers run a 1.8 M-parameter neural weather model in a Web Worker using ONNX Runtime WebAssembly. It rolls the global atmosphere forward twelve 6-hour steps (+72 h) in about two seconds on a laptop — no prediction server, no API key. |
+| **Switch the atmosphere (hover = preview, click = lock)** | `Earth` (Esri satellite mosaic) · `True Color` (NASA GIBS / VIIRS daily swath) · `Radar` (RainViewer 10-minute frames, last 2 h, with a timeline rail) · `Wind` (Windy-style filled wind-speed map + dense animated particles from a 390-point GFS grid) · **`AI Temp` / `AI Rain` / `AI Wind`** (AETHER-GNN forecasts, +0 to +72 h). |
+| **Neural forecast, on-device** | The three amber **AI forecast** layers run a 1.8 M-parameter neural weather model in a Web Worker using ONNX Runtime WebAssembly. It rolls the global atmosphere forward twelve 6-hour steps (+72 h) in 1–2 seconds on a laptop — no prediction server, no API key. `AI Wind` drives the same particle engine from the model's predicted u/v wind, and every AI view prints an **AETHER-GNN briefing**: a short forecast summary generated from the 72-hour trajectory at the probed cell. |
 | **Compare with real operational models** | Hover any point in an AI layer: the chart plots AETHER-GNN against **ECMWF IFS** and **GFS** point forecasts (via Open-Meteo) for the same 72 hours, for temperature or 6-hour rainfall. |
 | **Verified replay cases** | The `Init: Live ⇄` control on the forecast rail cycles between the live snapshot and three held-out 2022 ERA5 cases (UK heatwave, Hurricane Ian, North American blizzard). Replays carry verifying ERA5 analysis, so the probe and chart show AETHER-GNN against truth at the hovered point. |
-| **Method sheet** | The top-bar chip (`AETHER-GNN · …`) or **Method** opens the model card: architecture, training data, held-out RMSE tables vs persistence and climatology, live layer sources, keyboard reference. |
+| **Method sheet** | The top-bar chip (`AETHER-GNN · …`) or **Method** opens the model card: architecture, the training curve (train/val loss per epoch with the pushforward phase shaded), held-out RMSE tables vs persistence and climatology, live layer sources, keyboard reference. |
 | **Search** | `/` or the search box flies the globe to any city (Open-Meteo geocoding), pins it and reads its weather. |
 | **Mobile** | Two-row dock with all six layers, globe re-framed above a scrollable probe sheet, time rail that yields to the probe, 44 px targets. |
 
@@ -41,6 +41,7 @@ AETHER is a static, open-source weather instrument for the web, built as a respo
 * **Output** — a residual update on the normalised state. Feeding the prediction back in gives an autoregressive 72-hour forecast at 6-hour steps.
 * **Training** — 1989–2017 ERA5 reanalysis (WeatherBench 2, public GCS bucket), validated on 2018–2019. Phase 1: one-step 6 h objective; Phase 2: two-step (12 h) pushforward fine-tuning. Loss: cos(latitude)-weighted, variance-scaled MSE with extra weight on precipitation. AdamW + EMA + cosine schedule.
 * **Serving** — exported to ONNX (7.4 MB fp32); the browser loads it lazily in a worker and runs it with ORT WebAssembly (single-thread SIMD). Live runs start from a 6-hourly global analysis snapshot (`scripts/fetch_ic.py`, refreshed by a GitHub Action) or from bundled ERA5 replay states.
+* **Three ML views from one rollout** — `AI Temp` (2 m temperature heat field with isotherms), `AI Rain` (6-hour precipitation), `AI Wind` (10 m wind-speed field + animated particles), each scrubbable over +0…+72 h and compared against ECMWF IFS and GFS on the probe chart. A local, template-generated **AETHER-GNN briefing** turns the 72-hour trajectory at the hovered cell into two plain-language sentences, and the Method sheet plots the actual training curve.
 
 ### Held-out 2020–2022 results (ERA5 truth, cos(lat)-weighted RMSE, 1 088 daily 00Z initial states)
 
@@ -52,6 +53,8 @@ AETHER is a static, open-source weather instrument for the web, built as a respo
 | +72 h | **2.50** / 2.63 / 2.77 | **1.40** / 1.75 / 1.31 |
 
 AETHER-GNN beats both baselines at every lead for temperature, wind (u10/v10), MSL pressure and column water vapour; for rainfall it beats persistence everywhere and climatology out to +48 h (climatology edges ahead at +72 h). The full six-variable table is in [MODEL_CARD.md](MODEL_CARD.md). Training ran locally on a GTX 1650 (65 min, 13 one-step + 3 pushforward epochs); the same code is packaged as a Kaggle notebook for a free GPU run with more epochs.
+
+> **Wind map.** The `Wind` layer is a proper meteorological wind map: a filled 10 m wind-speed field (calm → transparent, gale → magenta) with 4 m/s isotachs, draped over the globe, plus 450–2600 Windy-style particles advected through the bilinearly interpolated wind field on a canvas synced to the globe's projection. `AI Wind` feeds the same engine from AETHER-GNN's predicted wind at the selected lead.
 
 **Honest limits.** AETHER-GNN is *not* DeepMind's GraphCast and is not affiliated with or endorsed by Google DeepMind. It is an independent teaching-scale reimplementation of the same ideas at ~5.6° resolution; forecasts are smoothed by the MSE-style objective, precipitation is a conditional mean, and the live initial state is an Open-Meteo best-match analysis interpolated to the mesh, not ERA5. It is not for aviation, marine or life-safety decisions.
 
@@ -66,7 +69,7 @@ AETHER-GNN beats both baselines at every lead for temperature, wind (u10/v10), M
 | Base globe | Esri World Imagery + World Boundaries & Places | cloud-free satellite mosaic, labels |
 | True Color | NASA EOSDIS GIBS — VIIRS SNPP CorrectedReflectance | latest published daily swath (date resolved automatically; daylight-only, swath gaps are real) |
 | Radar | RainViewer public weather-maps API | past 2 h in 10-minute frames; falls back to NASA GIBS GPM IMERG if RainViewer is unavailable |
-| Wind | NOAA GFS via Open-Meteo (7 × 24 points) | streamlines are interpolated, not observations |
+| Wind map | NOAA GFS via Open-Meteo (13 × 30 = 390 points, 12° grid) | filled wind-speed field + canvas particles; interpolated, cached 25 min. AI Wind uses AETHER-GNN's 32 × 64 predicted wind instead |
 | Live probe + 24 h chart + ECMWF/GFS comparison | Open-Meteo forecast API | best-match blend; comparison uses `ecmwf_ifs025` and `gfs_seamless` |
 | Place names / city search | BigDataCloud reverse geocode, Open-Meteo geocoding | cached |
 | AETHER-GNN training | ERA5 reanalysis via WeatherBench 2 (Copernicus C3S) | 6-hourly, 32 × 64 equiangular, 1989–2023 |
@@ -84,7 +87,7 @@ AETHER-GNN beats both baselines at every lead for temperature, wind (u10/v10), M
 │  ├─ weather.js               Open-Meteo, RainViewer, GIBS, geocoding clients + caches
 │  ├─ charts.js                SVG line/bar chart with pointer + keyboard scrubbing
 │  ├─ color.js                 temperature/rain/wind ramps + Mercator field renderer
-│  ├─ wind.js                  GFS streamline builder + pulse animation
+│  ├─ windmap.js               bilinear wind field + Windy-style particle layer (canvas)
 │  ├─ icons.js                 hand-drawn weather / AI glyphs
 │  └─ styles.css               design system (Impeccable world: Observability / Tortuga)
 ├─ public/
@@ -150,7 +153,7 @@ kaggle kernels push -p training/kaggle
 * **Surge** — `npm run build && npx surge ./dist <your-domain>.surge.sh` (this repo is mirrored at [aether-globe.surge.sh](https://aether-globe.surge.sh/))
 * **Live analysis snapshots** — `.github/workflows/update-ic.yml` runs `scripts/fetch_ic.py` at 00:22 and 12:22 UTC and commits `public/data/ic_latest.json`; Pages redeploys automatically.
 * **Previews at unusual zoom** — some embedded preview panes render pages at a tiny device-pixel-ratio (e.g. 31%). AETHER detects this and shows a notice pointing to a normal browser tab; external browsers and phones render full size.
-* **QA** — `node scripts/e2e.mjs <url>` runs 27 Playwright checks (hover preview, keyboard mode switch, on-device rollout, replay verification, pin/unpin, search, model card, console errors); `node scripts/shots.mjs <scenario>` captures screenshots.
+* **QA** — `node scripts/e2e.mjs <url>` runs 31 Playwright checks (hover preview, wind map + particles, keyboard mode switch, on-device rollout, AI briefing, AI Wind, replay verification, pin/unpin, search, model card, console errors); `node scripts/shots.mjs <scenario>` captures screenshots.
 
 ---
 

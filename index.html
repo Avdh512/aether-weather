@@ -57,6 +57,15 @@
           <path d="M12.5 16.6V9" />
           <circle cx="12.5" cy="17.6" r="1.3" fill="currentColor" stroke="none" />
         </symbol>
+        <symbol id="i-wind-ai" viewBox="0 0 24 24">
+          <path d="M3 9h9.2a2.4 2.4 0 1 0-2.4-2.4" />
+          <path d="M3 13h13.5a2.4 2.4 0 1 1-2.4 2.4" />
+          <path d="M3 17h6.5a2 2 0 1 1-2 2" />
+          <path d="M19.2 2.6v3.4M17.5 4.3h3.4" />
+        </symbol>
+        <symbol id="i-spark" viewBox="0 0 24 24">
+          <path d="M12 2.5 14 9.5 21 12l-7 2.5L12 21.5 10 14.5 3 12l7-2.5L12 2.5Z" />
+        </symbol>
         <symbol id="i-rain-ai" viewBox="0 0 24 24">
           <path d="M7 15.5a4 4 0 0 1-.6-7.95 5.5 5.5 0 0 1 10.7 1.3A3.4 3.4 0 0 1 17 15.5" />
           <path d="m8.5 18.5-.8 2M12.5 18.5l-.8 2M16.5 18.5l-.8 2" />
@@ -105,6 +114,7 @@
     <div id="app" class="app" data-ready="false" data-mode="earth">
       <!-- globe -->
       <div id="map" class="map" role="application" aria-label="Interactive 3D weather globe. Move the pointer to probe weather, click to lock a location."></div>
+      <canvas id="wind-canvas" class="wind-canvas" aria-hidden="true"></canvas>
       <div class="vignette" aria-hidden="true"></div>
 
       <!-- custom cursor reticle -->
@@ -215,6 +225,11 @@
           </div>
         </dl>
 
+        <div class="brief" id="brief" hidden>
+          <div class="brief__tag"><svg aria-hidden="true"><use href="#i-spark" /></svg><span>AETHER-GNN briefing</span></div>
+          <p class="brief__text" id="brief-text"></p>
+        </div>
+
         <section class="chartcard" aria-label="Forecast chart">
           <header class="chartcard__head">
             <h2 id="chart-title">Next 24 hours</h2>
@@ -274,6 +289,9 @@
             <button class="mode mode--ai" type="button" data-mode="ai-rain" aria-pressed="false">
               <svg aria-hidden="true"><use href="#i-rain-ai" /></svg><span class="mode__label">AI Rain</span><kbd>6</kbd>
             </button>
+            <button class="mode mode--ai" type="button" data-mode="ai-wind" aria-pressed="false">
+              <svg aria-hidden="true"><use href="#i-wind-ai" /></svg><span class="mode__label">AI Wind</span><kbd>7</kbd>
+            </button>
           </div>
         </nav>
         <p class="dock__hint" id="dock-hint">Hover to preview · click to switch</p>
@@ -292,7 +310,7 @@
         <div class="hint__ring" aria-hidden="true"></div>
         <div class="hint__text">
           <strong>Hover the planet</strong>
-          <span>Read live weather at your cursor. Hover a layer below to preview it, click to lock. <b>AI Temp</b> and <b>AI Rain</b> run our AETHER-GNN neural forecast right here in your browser.</span>
+          <span>Read live weather at your cursor. Hover a layer below to preview it, click to lock. <b>AI Temp</b>, <b>AI Rain</b> and <b>AI Wind</b> run our AETHER-GNN neural forecast right here in your browser.</span>
         </div>
       </div>
 
@@ -312,13 +330,15 @@
           </header>
           <div class="sheet__body" id="sheet-body">
             <section class="sheet__lead">
-              <p class="sheet__serif">Every number here is real. Live conditions and point forecasts come from public weather models; the two AI layers are a compact GraphCast-inspired graph neural network, trained on three decades of ERA5 reanalysis and executed on your device.</p>
+              <p class="sheet__serif">Every number here is real. Live conditions and point forecasts come from public weather models; the amber AI layers are a compact GraphCast-inspired graph neural network, trained on three decades of ERA5 reanalysis and executed on your device.</p>
             </section>
 
             <section class="sheet__grid">
               <div class="sheet__card">
                 <h3>The model</h3>
-                <p><strong>AETHER-GNN</strong> is a GraphCast-inspired encoder–processor–decoder network on a 32 × 64 latitude–longitude mesh. It reads six surface fields and predicts the next six hours; rolling the step forward produces a 72-hour global forecast.</p>
+                <p><strong>AETHER-GNN</strong> is a GraphCast-inspired encoder–processor–decoder network on a 32 × 64 latitude–longitude mesh. It reads six surface fields and predicts the next six hours; rolling the step forward produces a 72-hour global forecast. All three amber layers — <strong>AI Temp</strong>, <strong>AI Rain</strong> and the animated <strong>AI Wind</strong> map — are different views of that single rollout.</p>
+                <p class="sheet__fine" style="margin-bottom:4px">Training curve · loss per epoch (lower is better) · dashed line = phase 2 pushforward begins</p>
+                <div class="curve" id="sheet-curve"></div>
                 <ul class="sheet__list">
                   <li><span>Inputs</span>2 m temperature, MSL pressure, 10 m u/v wind, total column water vapour, 6 h precipitation</li>
                   <li><span>Conditioning</span>land–sea mask, orography, coordinates, season and time-of-day encodings</li>
@@ -342,7 +362,7 @@
                   <li><span>Earth</span>Esri World Imagery — cloud-free satellite mosaic</li>
                   <li><span>True Color</span>NASA GIBS / VIIRS SNPP daily true-color imagery (latest available swath)</li>
                   <li><span>Radar</span>RainViewer live precipitation radar, 10-minute frames over the last two hours; NASA GIBS / GPM IMERG as satellite fallback</li>
-                  <li><span>Wind</span>10 m wind streamlines sampled from the GFS analysis via Open-Meteo (streamlines are interpolated, not observations)</li>
+                  <li><span>Wind</span>Filled 10 m wind-speed map with animated particles, sampled from the GFS analysis on a 13 × 30 grid via Open-Meteo (interpolated, not observations). <strong>AI Wind</strong> runs the same particle engine on AETHER-GNN's predicted u/v wind at the selected lead.</li>
                   <li><span>Probe</span>Open-Meteo forecast API (best match of ECMWF IFS, GFS, ICON), local time by timezone lookup, place names by BigDataCloud</li>
                   <li><span>Initial state</span>A scheduled GitHub Action snapshots the global 6-hourly analysis into a static JSON file — the AI forecast runs entirely in your browser from that snapshot, or from a bundled ERA5 replay case</li>
                 </ul>
@@ -352,7 +372,7 @@
               <div class="sheet__card">
                 <h3>Keyboard &amp; gestures</h3>
                 <ul class="sheet__keys">
-                  <li><kbd>1</kbd>–<kbd>6</kbd><span>Switch atmosphere layer</span></li>
+                  <li><kbd>1</kbd>–<kbd>7</kbd><span>Switch atmosphere layer</span></li>
                   <li><kbd>←</kbd> <kbd>→</kbd><span>Step through lead times / radar frames</span></li>
                   <li><kbd>Click</kbd><span>Lock the probe on a location</span></li>
                   <li><kbd>Esc</kbd><span>Unpin · close panels</span></li>

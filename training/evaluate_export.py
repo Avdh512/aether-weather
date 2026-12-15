@@ -254,6 +254,11 @@ def main():
             "best_val": ck.get("extra", {}),
             "device": "NVIDIA GTX 1650 (local run)" if torch.cuda.is_available() else "CPU",
             "params": n_params,
+            "curve": [
+                {"p": e.get("phase"), "e": e.get("epoch"), "train": e.get("train"), "val": e.get("val")}
+                for e in log.get("log", [])
+                if e.get("val") is not None
+            ],
         },
         "onnx_rollout_cpu_s": round(onnx_rollout_s, 2),
     }

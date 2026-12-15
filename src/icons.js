@@ -65,6 +65,17 @@ export function aiGlyph(kind, dim = false) {
   const open = `<svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${op}>${defs}`;
   const spark = (x, y, s = 1) =>
     `<path transform="translate(${x} ${y}) scale(${s})" d="M0-6 1.6-1.6 6 0 1.6 1.6 0 6-1.6 1.6-6 0-1.6-1.6Z" fill="#f6b51e" stroke="#8a5a00" stroke-width=".9"/>`;
+  if (kind === 'wind') {
+    return (
+      open +
+      `<path d="M8 24h30a6 6 0 1 0-5.6-8.2" stroke="url(#aia)" stroke-width="3.2"/>` +
+      `<path d="M8 34h40a6 6 0 1 1-5.6 8.2" stroke="url(#aia)" stroke-width="3.2"/>` +
+      `<path d="M8 44h22a5 5 0 1 1-4.6 7" stroke="url(#aia)" stroke-width="3.2" opacity=".7"/>` +
+      spark(49, 15, 1.05) +
+      spark(15, 14, 0.6) +
+      `</svg>`
+    );
+  }
   if (kind === 'rain') {
     return (
       open +

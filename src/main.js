@@ -12,14 +12,16 @@ import * as W from './weather.js';
 import { describeCode, cellKey, fmtLat, fmtLon } from './weather.js';
 import { AiEngine, nearestCell, fmtInitTime, ROWS, COLS, N } from './ai.js';
 import { Chart } from './charts.js';
-import { fieldToPng } from './color.js';
+import { fieldToPng, windSpeedToPng } from './color.js';
+import { ParticleLayer, fieldFromOpenMeteo, fieldFromAi } from './windmap.js';
 import { weatherGlyph, aiGlyph, uiGlyph } from './icons.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LEADS = [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72];
-const AI_MODES = new Set(['ai-temp', 'ai-rain']);
+const AI_MODES = new Set(['ai-temp', 'ai-rain', 'ai-wind']);
+const MODE_KEYS = ['earth', 'truecolor', 'radar', 'wind', 'ai-temp', 'ai-rain', 'ai-wind'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
@@ -28,9 +30,10 @@ const MODE_META = {
   earth: { name: 'Earth', attrib: 'Satellite imagery © Esri, Maxar, Earthstar Geographics' },
   truecolor: { name: 'True Color', attrib: 'NASA EOSDIS GIBS · VIIRS SNPP true colour' },
   radar: { name: 'Radar', attrib: 'Radar © RainViewer · base imagery © Esri' },
-  wind: { name: 'Wind', attrib: '10 m wind: NOAA GFS via Open-Meteo · streamlines interpolated' },
+  wind: { name: 'Wind', attrib: '10 m wind: NOAA GFS via Open-Meteo · 13 × 30 grid, particles interpolated' },
   'ai-temp': { name: 'AI Temp', attrib: 'AETHER-GNN · trained on ERA5 / WeatherBench 2 (Copernicus) · base © Esri' },
   'ai-rain': { name: 'AI Rain', attrib: 'AETHER-GNN · trained on ERA5 / WeatherBench 2 (Copernicus) · base © Esri' },
+  'ai-wind': { name: 'AI Wind', attrib: 'AETHER-GNN 10 m wind · ERA5 / WeatherBench 2 (Copernicus) · base © Esri' },
 };
 
 /* ───────────────────────── state ───────────────────────── */
@@ -49,11 +52,11 @@ const S = {
   rainSource: 'radar', // 'radar' | 'imerg' | 'none'
   rainDate: null,
   trueColor: { status: 'idle', date: null },
-  wind: { status: 'idle', time: null, count: 0 },
+  wind: { status: 'idle', time: null, count: 0, field: null },
   pinned: null, // { lat, lon }
   probe: { key: null, lat: 0, lon: 0, data: null, place: null, status: 'idle', token: 0 },
   chartMetric: 'temp',
-  ai: { engine: 'idle', run: 'idle', error: null, progress: null, shown: null, ms: 0 },
+  ai: { engine: 'idle', run: 'idle', error: null, progress: null, shown: null, ms: 0, particleField: null },
   hasInteracted: false,
 };
 
@@ -87,6 +90,7 @@ const el = {
 
 let globe = null;
 let chart = null;
+let particles = null;
 let aiRunToken = 0;
 let aiPendingRun = false;
 const aiFieldCache = new Map(); // key → { promise, url }
@@ -478,6 +482,8 @@ async function maybeRunAi(force = false) {
   S.ai.error = null;
   S.ai.ms = 0;
   S.ai.shown = null;
+  S.ai.particleField = null;
+  if (particles) particles.stop();
   ai.compare = null;
   updateRail();
   renderProbe();
@@ -508,7 +514,7 @@ function refreshAiViews(force = false) {
 
 function showAiField(mode, lead, force = false) {
   if (!ai.card || !ai.result) return;
-  const kind = mode === 'ai-temp' ? 'temp' : 'rain';
+  const kind = mode === 'ai-temp' ? 'temp' : mode === 'ai-rain' ? 'rain' : 'wind';
   const f = ai.fieldAt(lead);
   if (!f) return;
   const key = `${ai.initKey}|${kind}|${f.lead}`;
@@ -516,8 +522,9 @@ function showAiField(mode, lead, force = false) {
   if (!entry) {
     const values = new Float32Array(N);
     if (kind === 'temp') for (let i = 0; i < N; i++) values[i] = f.fields.t2m[i] - 273.15;
-    else for (let i = 0; i < N; i++) values[i] = Math.max(0, f.fields.tp6[i] * 1000);
-    const promise = fieldToPng(values, { kind, contours: kind === 'temp' });
+    else if (kind === 'rain') for (let i = 0; i < N; i++) values[i] = Math.max(0, f.fields.tp6[i] * 1000);
+    else for (let i = 0; i < N; i++) values[i] = Math.hypot(f.fields.u10[i], f.fields.v10[i]);
+    const promise = fieldToPng(values, { kind, contours: kind !== 'rain' });
     entry = { promise, url: null };
     promise.then((url) => {
       entry.url = url;
@@ -526,15 +533,36 @@ function showAiField(mode, lead, force = false) {
     aiFieldCache.set(key, entry);
   }
   const shown = S.ai.shown;
-  if (!force && shown && shown.key === key) return;
+  if (!force && shown && shown.key === key) {
+    if (kind === 'wind') syncParticles();
+    return;
+  }
   const myInit = ai.initKey;
   entry.promise.then((url) => {
     if (ai.initKey !== myInit) return;
-    if (!isAi(activeMode())) return;
+    if (activeMode() !== mode) return;
     globe.setAiImage(url);
+    if (kind === 'wind') S.ai.particleField = fieldFromAi(f.fields, ai.card.grid);
     S.ai.shown = { key, kind, lead: f.lead, requested: lead, exact: f.exact };
+    syncParticles();
     updateRailDynamic();
   });
+}
+
+/* Drive the Windy-style particle layer from whichever wind field is active:
+   observed GFS in `Wind`, or AETHER-GNN's predicted u/v wind in `AI Wind`. */
+function syncParticles() {
+  if (!particles) return;
+  const m = activeMode();
+  let field = null;
+  if (m === 'wind' && S.wind.status === 'ready') field = S.wind.field;
+  else if (m === 'ai-wind' && S.ai.particleField) field = S.ai.particleField;
+  if (!field) {
+    particles.stop();
+    return;
+  }
+  if (particles.field !== field) particles.setField(field);
+  particles.start();
 }
 
 async function ensureCompare(lat, lon) {
@@ -628,19 +656,17 @@ function syncGlobe() {
     appliedMode = m;
     globe.applyMode(m);
     el.attribText.textContent = attributionFor(m);
-    if (m === 'wind') {
-      if (S.wind.status === 'idle') loadWind();
-      else if (S.wind.status === 'ready') globe.applyMode('wind');
-    }
-    if (m === 'truecolor' && S.trueColor.status === 'loading') {
-      /* date still resolving; will refresh when ready */
-    }
+    if (m === 'wind' && S.wind.status === 'idle') loadWind();
+  }
+  if (m === 'wind') {
+    if (S.wind.status === 'ready') globe.applyMode('wind');
   }
   if (isAi(m)) {
     maybeRunAi();
     showAiField(m, activeLead());
     if (S.probe.status === 'ready') ensureCompare(S.probe.lat, S.probe.lon);
   }
+  syncParticles();
   syncRadarAutoplay();
   if (m === 'radar' && S.rainSource === 'radar' && S.rainFrames.length) applyRainFrame();
   updateRail();
@@ -891,14 +917,19 @@ async function loadTrueColor() {
 async function loadWind() {
   if (S.wind.status === 'loading' || S.wind.status === 'ready') return;
   S.wind.status = 'loading';
+  renderProbe();
   try {
     const grid = await W.fetchWindGrid();
-    globe.setWind(grid);
+    const field = fieldFromOpenMeteo(grid);
+    const png = await windSpeedToPng(field);
+    globe.setWindHeat(png);
+    S.wind.field = field;
     S.wind.status = 'ready';
     S.wind.time = grid.time;
-    S.wind.count = globe.windStats()?.count || 0;
+    S.wind.count = grid.count;
     if (activeMode() === 'wind') {
       globe.applyMode('wind');
+      syncParticles();
       renderProbe();
     }
   } catch (e) {
@@ -1043,7 +1074,7 @@ function renderProbe() {
     stamp.textContent = S.rainSource === 'imerg' && S.rainDate ? `daily composite · ${S.rainDate}` : '10-minute frames · last 2 h';
   } else if (m === 'wind') {
     src.textContent = 'NOAA GFS 10 m wind · Open-Meteo';
-    stamp.textContent = S.wind.status === 'ready' ? `${S.wind.count} streamlines${S.wind.time ? ' · ' + S.wind.time.slice(11, 16) + 'Z' : ''}` : S.wind.status === 'error' ? 'unavailable' : 'loading field…';
+    stamp.textContent = S.wind.status === 'ready' ? `${S.wind.count}-point field${S.wind.time ? ' · ' + S.wind.time.slice(11, 16) + 'Z' : ''}` : S.wind.status === 'error' ? 'unavailable' : 'loading field…';
   } else if (m === 'truecolor') {
     src.textContent = 'NASA GIBS · VIIRS SNPP true colour';
     stamp.textContent = S.trueColor.date ? `swath · ${S.trueColor.date}` : S.trueColor.status === 'error' ? 'unavailable' : 'resolving latest swath…';
@@ -1089,9 +1120,15 @@ function renderProbeReadout(idle, loading, aiMode, m, data) {
     return;
   }
 
+  const briefEl = $('#brief');
+  const kindOf = (mode) => (mode === 'ai-temp' ? 'temp' : mode === 'ai-rain' ? 'rain' : 'wind');
+  const kind = kindOf(m);
+  if (briefEl) briefEl.hidden = true;
+
   if (aiMode) {
     if (S.ai.engine === 'error' || S.ai.run === 'error') {
-      iconEl.innerHTML = aiGlyph(m === 'ai-temp' ? 'temp' : 'rain', true);
+      if (briefEl) briefEl.hidden = true;
+      iconEl.innerHTML = aiGlyph(kind, true);
       valEl.textContent = '';
       unitEl.textContent = '';
       condEl.textContent = 'AI forecast unavailable';
@@ -1101,7 +1138,8 @@ function renderProbeReadout(idle, loading, aiMode, m, data) {
       return;
     }
     if (!aiFields) {
-      iconEl.innerHTML = aiGlyph(m === 'ai-temp' ? 'temp' : 'rain', true);
+      if (briefEl) briefEl.hidden = true;
+      iconEl.innerHTML = aiGlyph(kind, true);
       valEl.textContent = '';
       unitEl.textContent = '';
       const booting = S.ai.engine === 'meta' || S.ai.engine === 'loading' || S.ai.engine === 'idle';
@@ -1114,7 +1152,6 @@ function renderProbeReadout(idle, loading, aiMode, m, data) {
 
     const idx = aiCell.idx;
     const lead = aiRes.lead;
-    const kind = m === 'ai-temp' ? 'temp' : 'rain';
     iconEl.innerHTML = aiGlyph(kind);
     const cellLon = normLon(aiCell.lon);
     const cellShort = `${Math.abs(aiCell.lat).toFixed(1)}°${aiCell.lat >= 0 ? 'N' : 'S'} ${Math.abs(cellLon).toFixed(1)}°${cellLon >= 0 ? 'E' : 'W'}`;
@@ -1132,7 +1169,7 @@ function renderProbeReadout(idle, loading, aiMode, m, data) {
         note += ` · ERA5 truth ${tv.toFixed(1)}° (Δ ${signed(tc - tv)})`;
       }
       noteEl.innerHTML = note;
-    } else {
+    } else if (kind === 'rain') {
       const mm = Math.max(0, aiFields.tp6[idx] * 1000);
       valEl.textContent = mm >= 10 ? mm.toFixed(0) : mm.toFixed(1);
       unitEl.textContent = 'mm';
@@ -1143,6 +1180,23 @@ function renderProbeReadout(idle, loading, aiMode, m, data) {
       if (truth) {
         const tv = Math.max(0, truth.fields.tp6[idx] * 1000);
         note += ` · ERA5 truth ${tv.toFixed(1)} mm`;
+      }
+      noteEl.innerHTML = note;
+    } else {
+      // AI Wind — 10 m wind speed from the model's predicted u/v components
+      const uu = aiFields.u10[idx];
+      const vv = aiFields.v10[idx];
+      const spKmh = Math.hypot(uu, vv) * 3.6;
+      const dirTo = ((Math.atan2(uu, vv) * 180) / Math.PI + 360) % 360; // direction the wind blows toward
+      valEl.textContent = `${Math.round(spKmh)}`;
+      unitEl.textContent = 'km/h';
+      condEl.textContent = `AETHER-GNN · 10 m wind blowing ${dirName(dirTo)}`;
+      let note = `${lead === 0 ? 'analysis' : `+${lead}h lead`} · cell ${cellShort}`;
+      if (!aiRes.exact) note += ' · computing requested lead';
+      const truth = ai.truth?.get(lead);
+      if (truth) {
+        const ts = Math.hypot(truth.fields.u10[idx], truth.fields.v10[idx]) * 3.6;
+        note += ` · ERA5 truth ${Math.round(ts)} km/h (Δ ${signed(spKmh - ts, 0)})`;
       }
       noteEl.innerHTML = note;
     }
@@ -1169,6 +1223,7 @@ function renderProbeReadout(idle, loading, aiMode, m, data) {
       setMetric(4, '—', 'no live reading yet');
       setMetric(5, '—', 'hover again / wait');
     }
+    renderBriefing(idx);
     return;
   }
 
@@ -1203,6 +1258,71 @@ function renderProbeReadout(idle, loading, aiMode, m, data) {
   noteEl.innerHTML = `Today <b>${Math.round(data.today.max)}°</b> / ${Math.round(data.today.min)}° · updated ${c.time.slice(11, 16)} local`;
   setMetricLabels(LIVE_LABELS);
   applyLiveMetrics(data);
+}
+
+/* A short, deterministic natural-language summary of AETHER-GNN's 72-hour
+   trajectory at the probed grid cell — generated from the model fields. */
+function renderBriefing(idx) {
+  const box = $('#brief');
+  const textEl = $('#brief-text');
+  if (!box || !textEl) return;
+  const res = ai.result;
+  if (!res || !ai.init) {
+    box.hidden = true;
+    return;
+  }
+  const fld = (lead) => res.leads.get(lead)?.fields || null;
+  const t0 = ai.init.state.t2m[idx] - 273.15;
+  let maxT = -1e9;
+  let maxTLead = 0;
+  let endT = t0;
+  let maxRain = 0;
+  let maxRainLead = 0;
+  let any = false;
+  for (const l of LEADS) {
+    if (l === 0) continue;
+    const f = fld(l);
+    if (!f) continue;
+    any = true;
+    const t = f.t2m[idx] - 273.15;
+    if (t > maxT) {
+      maxT = t;
+      maxTLead = l;
+    }
+    if (l === 72) endT = t;
+    const r = Math.max(0, f.tp6[idx] * 1000);
+    if (r > maxRain) {
+      maxRain = r;
+      maxRainLead = l;
+    }
+  }
+  if (!any) {
+    box.hidden = true;
+    return;
+  }
+  const delta = endT - t0;
+  let trend;
+  if (delta > 1.2) trend = `warms <b>${signed(delta, 1)}°</b> to about ${Math.round(endT)}° by +72 h`;
+  else if (delta < -1.2) trend = `cools <b>${signed(delta, 1)}°</b> to about ${Math.round(endT)}° by +72 h`;
+  else trend = `holds near <b>${Math.round((t0 + endT) / 2)}°</b> through +72 h`;
+  const peak = maxTLead > 0 && maxT > Math.min(t0, endT) + 1.2 ? `, peaking near ${Math.round(maxT)}° around +${maxTLead} h` : '';
+  let rain;
+  if (maxRain >= 0.4) rain = `rain peaks at <b>${maxRain.toFixed(1)} mm / 6 h</b> near +${maxRainLead} h`;
+  else if (maxRain >= 0.08) rain = `only light rain (up to ${maxRain.toFixed(1)} mm / 6 h)`;
+  else rain = 'stays largely dry';
+  const leadNow = activeLead();
+  const fNow = fld(leadNow);
+  let activeTxt = '';
+  if (fNow) {
+    const uu = fNow.u10[idx];
+    const vv = fNow.v10[idx];
+    const spKmh = Math.hypot(uu, vv) * 3.6;
+    const from = ((Math.atan2(-uu, -vv) * 180) / Math.PI + 360) % 360;
+    activeTxt = ` At +${leadNow} h the model reads <b>${(fNow.t2m[idx] - 273.15).toFixed(1)}°</b>, wind from the ${dirName(from)} at ${Math.round(spKmh)} km/h, ${Math.round(fNow.msl[idx] / 100)} hPa.`;
+  }
+  const initWord = ai.initMeta?.kind === 'replay' ? 'ERA5 replay' : 'live analysis';
+  textEl.innerHTML = `From the ${initWord} initial state, this cell ${trend}${peak}; ${rain}.${activeTxt}`;
+  box.hidden = false;
 }
 
 function applyLiveMetrics(data) {
@@ -1418,7 +1538,54 @@ function refreshMethodSheet() {
     <li><span>Parameters</span>${params} · ${card.arch || 'encoder–processor–decoder CNN'} · 32 × 64 mesh</li>
     <li><span>Model file</span>${size} ONNX (fp32) · ${card.training?.epochs ? `${card.training.epochs} training epochs` : 'trained on ERA5'}</li>
     <li><span>In-browser</span>${browserMs} · single-thread WebAssembly</li>
+    <li><span>AI layers</span>AI Temp (2 m temperature) · AI Rain (6 h precipitation) · AI Wind (10 m wind speed + animated particles) — all decoded from one rollout</li>
   </ul>`;
+
+  const curveBox = $('#sheet-curve');
+  if (curveBox) {
+    const curve = card.training?.curve;
+    curveBox.innerHTML = Array.isArray(curve) && curve.length > 1 ? renderCurveSvg(curve) : '<p class="sheet__fine" style="padding:8px 6px;margin:0">Training curve is not bundled with this build.</p>';
+  }
+}
+
+/* Inline SVG of train / validation loss per epoch, with the pushforward phase shaded. */
+function renderCurveSvg(curve) {
+  const W = 330;
+  const H = 96;
+  const padL = 32;
+  const padR = 8;
+  const padT = 16;
+  const padB = 16;
+  const n = curve.length;
+  const xs = (i) => padL + (i / Math.max(1, n - 1)) * (W - padL - padR);
+  const vals = curve.flatMap((c) => [c.train, c.val]);
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.14 || 0.05;
+  lo -= pad;
+  hi += pad;
+  const ys = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+  const path = (key) => curve.map((c, i) => `${i ? 'L' : 'M'}${xs(i).toFixed(1)},${ys(c[key]).toFixed(1)}`).join('');
+  const p2 = curve.findIndex((c) => c.p === 2 || c.phase === 2);
+  let out = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Training and validation loss per epoch; validation falls from ${curve[0].val.toFixed(2)} to ${curve[n - 1].val.toFixed(2)}">`;
+  for (const t of [0.15, 0.5, 0.85]) {
+    const v = lo + (hi - lo) * (1 - t);
+    const y = ys(v).toFixed(1);
+    out += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" stroke="rgba(15,26,48,.1)" stroke-width="1"/><text x="${padL - 6}" y="${(ys(v) + 3).toFixed(1)}" text-anchor="end">${v.toFixed(2)}</text>`;
+  }
+  if (p2 > 0) {
+    const x = xs(p2 - 0.5);
+    out += `<rect x="${x.toFixed(1)}" y="${padT}" width="${(W - padR - x).toFixed(1)}" height="${H - padT - padB}" fill="rgba(246,181,30,.16)"/>`;
+    out += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${padT}" y2="${H - padB}" stroke="rgba(122,80,0,.5)" stroke-width="1" stroke-dasharray="3 3"/>`;
+    out += `<text x="${(W - padR - 3).toFixed(1)}" y="${(padT + 9).toFixed(1)}" text-anchor="end" style="fill:#7a5000">phase 2 · pushforward</text>`;
+  }
+  out += `<path d="${path('train')}" fill="none" stroke="#8e99ab" stroke-width="1.6" stroke-dasharray="4 3" stroke-linejoin="round"/>`;
+  out += `<path d="${path('val')}" fill="none" stroke="#1c3d8f" stroke-width="2.2" stroke-linejoin="round"/>`;
+  out += `<circle cx="${xs(n - 1).toFixed(1)}" cy="${ys(curve[n - 1].val).toFixed(1)}" r="3" fill="#fdfcf8" stroke="#1c3d8f" stroke-width="2"/>`;
+  out += `<text x="${padL}" y="${H - 4}">epoch 1</text><text x="${(W - padR).toFixed(1)}" y="${H - 4}" text-anchor="end">epoch ${n}</text>`;
+  out += `<line x1="${padL + 62}" x2="${padL + 76}" y1="8" y2="8" stroke="#1c3d8f" stroke-width="2.2"/><text x="${padL + 80}" y="11">val (EMA)</text>`;
+  out += `<line x1="${padL + 140}" x2="${padL + 154}" y1="8" y2="8" stroke="#8e99ab" stroke-width="1.6" stroke-dasharray="4 3"/><text x="${padL + 158}" y="11">train</text>`;
+  return out + '</svg>';
 }
 
 /* ───────────────────────── search ───────────────────────── */
@@ -1681,7 +1848,7 @@ function bindUI() {
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key >= '1' && e.key <= '6') {
+    if (e.key >= '1' && e.key <= '7') {
       const idx = Number(e.key) - 1;
       const btn = $$('.mode', el.dock)[idx];
       if (btn) lockMode(btn.dataset.mode);
@@ -1841,6 +2008,7 @@ function boot() {
   }
   globe.setPin(null);
   const map = globe.map;
+  particles = new ParticleLayer($('#wind-canvas'), map);
   map.on('mousemove', onGlobeMove);
   map.on('mouseout', () => el.reticle.classList.remove('is-on'));
   map.on('click', onGlobeClick);

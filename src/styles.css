@@ -139,6 +139,16 @@ svg use,
   outline: none;
 }
 
+/* animated wind particles (drawn in screen space above the globe, below the UI) */
+.wind-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
 .map .maplibregl-control-container {
   display: none;
 }
@@ -901,6 +911,71 @@ svg use,
 
 .metric:nth-child(1) dt {
   padding-right: 26px;
+}
+
+/* AI briefing */
+
+.brief {
+  padding: 10px 12px 11px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid rgba(170, 112, 0, 0.32);
+  background: linear-gradient(180deg, #fdf3d9, var(--amber-soft));
+}
+
+.brief__tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--amber-ink);
+}
+
+.brief__tag svg {
+  width: 12px;
+  height: 12px;
+  color: var(--amber-ink);
+}
+
+.brief__text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.52;
+  color: #3d2f12;
+  text-wrap: pretty;
+}
+
+.brief__text b {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+/* training curve (method sheet) */
+
+.curve {
+  height: 104px;
+  margin: 2px 0 10px;
+  padding: 6px 6px 2px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--paper-2);
+}
+
+.curve svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.curve text {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  fill: var(--ink-3);
 }
 
 /* chart */

@@ -1,14 +1,13 @@
 /* MapLibre GL globe: satellite base, NASA GIBS true colour, RainViewer radar,
-   AI field image overlay, and animated wind streamlines. */
+   wind-speed heat image, and the AI forecast field image. (Animated wind
+   particles live in windmap.js on a DOM canvas above the map.) */
 
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MERCATOR_COORDS } from './color.js';
-import { buildWind, advancePulses } from './wind.js';
 
 const TRANSPARENT =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-const EMPTY = { type: 'FeatureCollection', features: [] };
 
 export const ESRI_SAT =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -33,7 +32,7 @@ export function createGlobe(container, { onLoad, onError } = {}) {
     sources: {
       sat: {
         type: 'raster',
-        tiles: [ESRI_SAT, ESRI_SAT.replace('{z}/{y}/{x}', '{z}/{y}/{x}')],
+        tiles: [ESRI_SAT],
         tileSize: 256,
         maxzoom: 19,
         attribution: 'Esri, Maxar, Earthstar Geographics',
@@ -41,9 +40,8 @@ export function createGlobe(container, { onLoad, onError } = {}) {
       truecolor: { type: 'raster', tiles: [TRANSPARENT], tileSize: 256, maxzoom: 9 },
       radar: { type: 'raster', tiles: [TRANSPARENT], tileSize: 256, maxzoom: 7 },
       imerg: { type: 'raster', tiles: [TRANSPARENT], tileSize: 256, maxzoom: 6 },
+      windheat: { type: 'image', url: TRANSPARENT, coordinates: MERCATOR_COORDS },
       ai: { type: 'image', url: TRANSPARENT, coordinates: MERCATOR_COORDS },
-      'wind-lines': { type: 'geojson', data: EMPTY },
-      'wind-pulses': { type: 'geojson', data: EMPTY },
       labels: {
         type: 'raster',
         tiles: [ESRI_LABELS],
@@ -82,36 +80,18 @@ export function createGlobe(container, { onLoad, onError } = {}) {
         paint: { 'raster-opacity': 0.8, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
       },
       {
+        id: 'wind-heat',
+        type: 'raster',
+        source: 'windheat',
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0.96, 'raster-fade-duration': 180, 'raster-resampling': 'linear' },
+      },
+      {
         id: 'ai',
         type: 'raster',
         source: 'ai',
         layout: { visibility: 'none' },
         paint: { 'raster-opacity': 0.94, 'raster-fade-duration': 180, 'raster-resampling': 'linear' },
-      },
-      {
-        id: 'wind-lines',
-        type: 'line',
-        source: 'wind-lines',
-        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': ['interpolate', ['linear'], ['get', 'speed'], 0, 1.1, 8, 1.8, 20, 2.6, 35, 3.2],
-          'line-opacity': 0.82,
-        },
-      },
-      {
-        id: 'wind-pulses',
-        type: 'circle',
-        source: 'wind-pulses',
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': ['get', 'radius'],
-          'circle-color': ['get', 'color'],
-          'circle-opacity': ['coalesce', ['get', 'opacity'], 0.95],
-          'circle-stroke-color': '#0f1a30',
-          'circle-stroke-width': 1,
-          'circle-blur': 0.05,
-        },
       },
       {
         id: 'labels',
@@ -153,19 +133,17 @@ export function createGlobe(container, { onLoad, onError } = {}) {
 
   const state = {
     mode: 'earth',
-    dim: 0,
-    wind: null,
     radarAvailable: false,
     imergAvailable: false,
-    rafWind: 0,
     tween: null,
     ready: false,
     userZoomed: false,
     baseZoom: INITIAL_VIEW.zoom,
+    pinMarker: null,
   };
 
   /* Frame the globe in the free area left of the probe panel / above the dock. */
-  function frame({ animate = false } = {}) {
+  function frame() {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
     const mobile = w <= 860;
@@ -178,8 +156,7 @@ export function createGlobe(container, { onLoad, onError } = {}) {
     const zoom = Math.max(0.55, Math.min(2.85, Math.log2((diameter * Math.PI) / 512)));
     state.baseZoom = zoom;
     map.setPadding({ top: padT, right: padR, bottom: padB, left: 0 });
-    const opts = { zoom, ...(animate ? { duration: 700, essential: true } : {}) };
-    map.jumpTo(opts);
+    map.jumpTo({ zoom });
     return zoom;
   }
 
@@ -188,7 +165,7 @@ export function createGlobe(container, { onLoad, onError } = {}) {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       if (!state.ready) return;
-      frame({ animate: false });
+      frame();
       if (!state.userZoomed) map.jumpTo({ zoom: state.baseZoom });
     }, 140);
   });
@@ -231,76 +208,29 @@ export function createGlobe(container, { onLoad, onError } = {}) {
   function applyMode(mode) {
     state.mode = mode;
     if (!state.ready) return;
-    const ai = mode === 'ai-temp' || mode === 'ai-rain';
+    const ai = mode.startsWith('ai-');
+    const windObs = mode === 'wind';
     setVis('truecolor', mode === 'truecolor');
     const showRadar = mode === 'radar' && state.radarAvailable;
     const showImerg = mode === 'radar' && !state.radarAvailable && state.imergAvailable;
     setVis('radar', showRadar);
     setVis('imerg', showImerg);
+    setVis('wind-heat', windObs);
     setVis('ai', ai);
-    setVis('wind-lines', mode === 'wind' && !!state.wind);
-    setVis('wind-pulses', mode === 'wind' && !!state.wind);
     setVis('sat', mode !== 'truecolor');
-    setVis('labels', mode !== 'ai-temp' && mode !== 'ai-rain');
-    const satTarget = ai ? 0.3 : 1;
-    tweenSatOpacity(satTarget);
-    if (mode === 'wind') startWind();
-    else stopWind();
+    setVis('labels', !ai);
+    tweenSatOpacity(ai ? 0.3 : windObs ? 0.42 : 1);
     map.triggerRepaint();
-  }
-
-  /* ── wind animation ── */
-  let lastT = 0;
-  function windTick(now) {
-    if (state.mode !== 'wind' || !state.wind) {
-      state.rafWind = 0;
-      return;
-    }
-    const dt = Math.min(0.06, (now - (lastT || now)) / 1000);
-    lastT = now;
-    advancePulses(state.wind, dt);
-    const src = map.getSource('wind-pulses');
-    if (src) src.setData(state.wind.pulses);
-    state.rafWind = requestAnimationFrame(windTick);
-  }
-  function startWind() {
-    if (!state.wind || state.rafWind) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // static pulses, no animation
-      return;
-    }
-    lastT = 0;
-    state.rafWind = requestAnimationFrame(windTick);
-  }
-  function stopWind() {
-    if (state.rafWind) cancelAnimationFrame(state.rafWind);
-    state.rafWind = 0;
-  }
-
-  function setWind(grid) {
-    if (!grid) return;
-    const wind = buildWind(grid);
-    state.wind = wind;
-    const linesSrc = map.getSource('wind-lines');
-    const pulseSrc = map.getSource('wind-pulses');
-    if (linesSrc) linesSrc.setData(wind.lines);
-    if (pulseSrc) {
-      advancePulses(wind, 0.001);
-      pulseSrc.setData(wind.pulses);
-    }
-    if (state.mode === 'wind') applyMode('wind');
   }
 
   return {
     map,
     ready: () => state.ready,
-    refit(opts) {
+    refit() {
       state.userZoomed = false;
-      return frame(opts);
+      return frame();
     },
     applyMode,
-    setWind,
-    windStats: () => (state.wind ? { count: state.wind.count, speedMax: state.wind.speedMax } : null),
     setTrueColor(urlTemplate) {
       const src = map.getSource('truecolor');
       if (src) src.setTiles([urlTemplate]);
@@ -319,6 +249,14 @@ export function createGlobe(container, { onLoad, onError } = {}) {
       if (src) src.setTiles([urlTemplate]);
       if (!was && state.mode === 'radar' && !state.radarAvailable) applyMode('radar');
     },
+    setWindHeat(url) {
+      const src = map.getSource('windheat');
+      if (src?.updateImage) src.updateImage({ url, coordinates: MERCATOR_COORDS });
+    },
+    setAiImage(url) {
+      const src = map.getSource('ai');
+      if (src?.updateImage) src.updateImage({ url, coordinates: MERCATOR_COORDS });
+    },
     setPin(lon, lat) {
       if (state.pinMarker) {
         state.pinMarker.remove();
@@ -330,10 +268,6 @@ export function createGlobe(container, { onLoad, onError } = {}) {
       node.setAttribute('aria-hidden', 'true');
       node.innerHTML = '<span class="pin__pulse"></span><span class="pin__ring"></span><span class="pin__dot"></span>';
       state.pinMarker = new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat([lon, lat]).addTo(map);
-    },
-    setAiImage(url) {
-      const src = map.getSource('ai');
-      if (src?.updateImage) src.updateImage({ url, coordinates: MERCATOR_COORDS });
     },
     flyTo(lon, lat, zoom = 3.6) {
       map.flyTo({ center: [lon, lat], zoom, speed: 1.05, curve: 1.42, essential: true });
