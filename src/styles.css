@@ -586,7 +586,7 @@ svg use,
   right: 24px;
   z-index: 20;
   width: 376px;
-  max-height: calc(100dvh - 84px - 148px);
+  max-height: calc(100% - 84px - 148px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -2125,6 +2125,12 @@ kbd {
   }
 }
 
+@media (max-width: 1120px) {
+  .coords {
+    display: none;
+  }
+}
+
 @media (max-width: 1220px) {
   .brand__tag {
     display: none;
@@ -2162,7 +2168,7 @@ kbd {
     bottom: 98px;
   }
   .probe {
-    max-height: calc(100dvh - 80px - 118px);
+    max-height: calc(100% - 80px - 118px);
     gap: 10px;
     padding-top: 13px;
   }
